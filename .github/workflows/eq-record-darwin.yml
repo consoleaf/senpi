@@ -1,0 +1,52 @@
+name: EQ record darwin-arm64 (temporary, senpi#8476)
+
+on:
+  push:
+    branches: ["scratch/eq-record-darwin-8476"]
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: Drop this workflow so the recorded tree is the PR tree
+        shell: bash
+        run: |
+          uname -m
+          git checkout -q --detach HEAD~1
+          git log -1 --format=%H
+          test -z "$(git status --porcelain)"
+      - name: Compare before record (expected reds)
+        shell: bash
+        continue-on-error: true
+        run: node .agents/skills/senpi-qa/scripts/scenarios/fused-equivalence-qa.mjs --compare --placement fused --evidence eq-cmp
+      - name: Record affected goldens
+        shell: bash
+        run: node .agents/skills/senpi-qa/scripts/scenarios/fused-equivalence-qa.mjs --record --placement fused --cases "$EQ_REC_CASES" --leave-unrecorded rest --evidence eq-rec
+        env:
+          EQ_REC_CASES: E01,E04,E09,E12,E14,E17,E25
+      - name: Compare after record
+        shell: bash
+        run: |
+          git diff --stat
+          node .agents/skills/senpi-qa/scripts/scenarios/fused-equivalence-qa.mjs --compare --placement fused --evidence eq-cmp2
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: darwin-goldens
+          path: .agents/skills/senpi-qa/scenarios/fused-equivalence/golden/darwin-arm64/
